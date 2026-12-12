@@ -3,64 +3,110 @@ plan_id: 001-persistent-tasks-in-postgres-viewed-and
 spec: 001-persistent-tasks-in-postgres-viewed-and
 feature: Persistent tasks in Postgres, viewed and created in the web UI
 gitops_app: ika100-demo/taskboard41-gitops
-status: draft
+status: completed
 repos:
-  - id: taskboard41-gitops
-    shape: gitops-app
-    summary: Postgres database for the Task API and the web UI's wiring to the API
-    acs: [AC-001.1, AC-001.4, AC-001.5]
-    order: before-merge
-    gitops:
-      - {resource: postgres, type: database}
-      - {uses: postgres, component: taskboard41-api}
-      - {env: {TASKBOARD41_API_URL: 'http://taskboard41-api'}, component: taskboard41-web}
-    depends_on: []
-    done: false
-  - id: taskboard41-api
-    shape: service-python
-    summary: Store tasks in Postgres instead of memory
-    acs: [AC-001.1, AC-001.2, AC-001.3, AC-001.7]
-    criteria:
-      - "Given an empty Postgres database reachable through DATABASE_URL, when the API starts, then it creates its task storage itself without a manual step and GET /tasks returns 200 with [] (system AC-001.1)"
-      - "Given tasks A, B and C created through POST /tasks, when the API process is stopped and a new process is started against the same database, then GET /tasks returns 200 with exactly A, B and C in creation order, each with the id, title and due_date the create returned (system AC-001.1)"
-      - "Given two API instances connected to the same database, when a task is created through POST /tasks on one of them, then GET /tasks on either instance contains it, in creation order after the tasks created before it (system AC-001.2)"
-      - "Given a running API, when a client sends POST /tasks with a missing, non-string, empty or whitespace-only title, a title over 200 characters, or a due_date that is not a calendar date in the form YYYY-MM-DD, then the response is 422 with the default validation body (detail[].loc, detail[].type, detail[].msg) and no task is stored, also not in GET /tasks after a restart of the API (system AC-001.3)"
-      - "Given the database is unreachable, when a client calls GET /tasks or POST /tasks, then the API answers 503 with the JSON body {\"detail\": \"Task storage unavailable\"} within 5 seconds, GET /ready answers 503 and GET /health keeps answering 200 (system AC-001.7)"
-      - "Given the database was unreachable (also when the API started), when it becomes reachable again, then GET /tasks answers 200, POST /tasks answers 201 and GET /ready answers 200 without restarting the API (system AC-001.7)"
-    arguments: |
-      Connection settings come only from DATABASE_URL (PG* variables are also set by the platform); no secret in the repo.
-      Creation order must come from the database (a sequence column), not from instance clocks, because two instances write.
-      Keep ids as server-generated UUID strings. Tests need a real Postgres (testcontainers or a devbox service);
-      override the contract fixtures in tests/conftest.py so tests/test_contract.py runs against it.
-    depends_on: []
-    done: false
-  - id: taskboard41-web
-    shape: web-nextjs
-    summary: Task list and create form on the start page
-    acs: [AC-001.4, AC-001.5, AC-001.6, AC-001.8]
-    criteria:
-      - "Given GET /tasks of the API answers 200 with tasks, when a person opens the start page /, then the page lists every task in the order the API returned it (creation order, oldest first), each with its title and its due_date as YYYY-MM-DD or the text \"No due date\"; when the API returns [], the page shows \"No tasks yet\" (system AC-001.4)"
-      - "Given the start page, when a person enters a title of 1 to 200 characters that is not only whitespace, optionally picks a due date in the browser's date input, and submits, then the web server sends POST /tasks to TASKBOARD41_API_URL with {\"title\": <as entered>, \"due_date\": <YYYY-MM-DD or null>}, and on 201 the returned task appears at the end of the list without a manual reload and the form is cleared (system AC-001.5)"
-      - "Given the create form, when a person submits an empty or whitespace-only title or a title over 200 characters, then the form shows \"Title is required (1 to 200 characters)\" next to the title field, keeps the entered title and due date, and sends no request to the API (system AC-001.6)"
-      - "Given the create form with a title the form accepts, when the API answers POST /tasks with 422, then the form shows \"Title is required (1 to 200 characters)\" next to the title field, keeps the entered values and the list is unchanged (system AC-001.6)"
-      - "Given GET /tasks answers 503, any status the contract does not list, refuses the connection or gives no answer within 6 seconds, when a person opens the start page, then the page shows \"Tasks could not be loaded. Please try again.\" instead of an error page, together with the create form (system AC-001.8)"
-      - "Given POST /tasks answers 503, any status the contract does not list, refuses the connection or gives no answer within 6 seconds, when a person submits the create form, then the form shows \"The task could not be saved. Please try again.\", keeps the entered title and due date, and the list is unchanged (system AC-001.8)"
-      - "Given the API is unreachable, when the platform probes /api/health and /api/ready, then both answer 200, so the start page stays reachable and shows the messages above (system AC-001.8)"
-    arguments: |
-      The browser never calls the API: the page loads the list server-side and the form submits through a server
-      action or a route handler of this app, which calls TASKBOARD41_API_URL (server-only variable, never NEXT_PUBLIC_*).
-      Render the page dynamically (no build-time caching of the list). Wire tests/contract/adapter.ts to the form.
-    depends_on: []
-    done: false
+- id: taskboard41-gitops
+  shape: gitops-app
+  summary: Postgres database for the Task API and the web UI's wiring to the API
+  acs:
+  - AC-001.1
+  - AC-001.4
+  - AC-001.5
+  order: before-merge
+  gitops:
+  - resource: postgres
+    type: database
+  - uses: postgres
+    component: taskboard41-api
+  - env:
+      TASKBOARD41_API_URL: http://taskboard41-api
+    component: taskboard41-web
+  depends_on: []
+  done: true
+- id: taskboard41-api
+  shape: service-python
+  summary: Store tasks in Postgres instead of memory
+  acs:
+  - AC-001.1
+  - AC-001.2
+  - AC-001.3
+  - AC-001.7
+  criteria:
+  - Given an empty Postgres database reachable through DATABASE_URL, when the API starts, then it creates
+    its task storage itself without a manual step and GET /tasks returns 200 with [] (system AC-001.1)
+  - Given tasks A, B and C created through POST /tasks, when the API process is stopped and a new process
+    is started against the same database, then GET /tasks returns 200 with exactly A, B and C in creation
+    order, each with the id, title and due_date the create returned (system AC-001.1)
+  - Given two API instances connected to the same database, when a task is created through POST /tasks
+    on one of them, then GET /tasks on either instance contains it, in creation order after the tasks
+    created before it (system AC-001.2)
+  - Given a running API, when a client sends POST /tasks with a missing, non-string, empty or whitespace-only
+    title, a title over 200 characters, or a due_date that is not a calendar date in the form YYYY-MM-DD,
+    then the response is 422 with the default validation body (detail[].loc, detail[].type, detail[].msg)
+    and no task is stored, also not in GET /tasks after a restart of the API (system AC-001.3)
+  - 'Given the database is unreachable, when a client calls GET /tasks or POST /tasks, then the API answers
+    503 with the JSON body {"detail": "Task storage unavailable"} within 5 seconds, GET /ready answers
+    503 and GET /health keeps answering 200 (system AC-001.7)'
+  - Given the database was unreachable (also when the API started), when it becomes reachable again, then
+    GET /tasks answers 200, POST /tasks answers 201 and GET /ready answers 200 without restarting the
+    API (system AC-001.7)
+  arguments: |
+    Connection settings come only from DATABASE_URL (PG* variables are also set by the platform); no secret in the repo.
+    Creation order must come from the database (a sequence column), not from instance clocks, because two instances write.
+    Keep ids as server-generated UUID strings. Tests need a real Postgres (testcontainers or a devbox service);
+    override the contract fixtures in tests/conftest.py so tests/test_contract.py runs against it.
+  depends_on: []
+  done: true
+- id: taskboard41-web
+  shape: web-nextjs
+  summary: Task list and create form on the start page
+  acs:
+  - AC-001.4
+  - AC-001.5
+  - AC-001.6
+  - AC-001.8
+  criteria:
+  - Given GET /tasks of the API answers 200 with tasks, when a person opens the start page /, then the
+    page lists every task in the order the API returned it (creation order, oldest first), each with its
+    title and its due_date as YYYY-MM-DD or the text "No due date"; when the API returns [], the page
+    shows "No tasks yet" (system AC-001.4)
+  - 'Given the start page, when a person enters a title of 1 to 200 characters that is not only whitespace,
+    optionally picks a due date in the browser''s date input, and submits, then the web server sends POST
+    /tasks to TASKBOARD41_API_URL with {"title": <as entered>, "due_date": <YYYY-MM-DD or null>}, and
+    on 201 the returned task appears at the end of the list without a manual reload and the form is cleared
+    (system AC-001.5)'
+  - Given the create form, when a person submits an empty or whitespace-only title or a title over 200
+    characters, then the form shows "Title is required (1 to 200 characters)" next to the title field,
+    keeps the entered title and due date, and sends no request to the API (system AC-001.6)
+  - Given the create form with a title the form accepts, when the API answers POST /tasks with 422, then
+    the form shows "Title is required (1 to 200 characters)" next to the title field, keeps the entered
+    values and the list is unchanged (system AC-001.6)
+  - Given GET /tasks answers 503, any status the contract does not list, refuses the connection or gives
+    no answer within 6 seconds, when a person opens the start page, then the page shows "Tasks could not
+    be loaded. Please try again." instead of an error page, together with the create form (system AC-001.8)
+  - Given POST /tasks answers 503, any status the contract does not list, refuses the connection or gives
+    no answer within 6 seconds, when a person submits the create form, then the form shows "The task could
+    not be saved. Please try again.", keeps the entered title and due date, and the list is unchanged
+    (system AC-001.8)
+  - Given the API is unreachable, when the platform probes /api/health and /api/ready, then both answer
+    200, so the start page stays reachable and shows the messages above (system AC-001.8)
+  arguments: |
+    The browser never calls the API: the page loads the list server-side and the form submits through a server
+    action or a route handler of this app, which calls TASKBOARD41_API_URL (server-only variable, never NEXT_PUBLIC_*).
+    Render the page dynamically (no build-time caching of the list). Wire tests/contract/adapter.ts to the form.
+  depends_on: []
+  done: true
 gitops_pin:
-  - service: taskboard41-api
-    overlay: dev
-    apply_after: taskboard41-api
-    note: the dev pin (the ship's compose PR, else pin-dev) lands the API's sha after its merge; the postgres database and DATABASE_URL are already in place from the gitops entry
-  - service: taskboard41-web
-    overlay: dev
-    apply_after: taskboard41-web
-    note: the dev pin (the ship's compose PR, else pin-dev) lands the web's sha after its merge; TASKBOARD41_API_URL is already set and the API contract is unchanged, so it does not wait for the API
+- service: taskboard41-api
+  overlay: dev
+  apply_after: taskboard41-api
+  note: the dev pin (the ship's compose PR, else pin-dev) lands the API's sha after its merge; the postgres
+    database and DATABASE_URL are already in place from the gitops entry
+- service: taskboard41-web
+  overlay: dev
+  apply_after: taskboard41-web
+  note: the dev pin (the ship's compose PR, else pin-dev) lands the web's sha after its merge; TASKBOARD41_API_URL
+    is already set and the API contract is unchanged, so it does not wait for the API
 ---
 
 ## taskboard41-gitops — Postgres database for the Task API and the web UI's wiring to the API
